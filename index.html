@@ -46,6 +46,9 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 .br .r{white-space:nowrap;font-weight:700;text-align:right}
 .pv{display:flex;align-items:center;gap:10px;margin:16px 0 4px;padding:12px 14px;border-radius:12px;background:var(--card);font-size:15px;cursor:pointer}
 .pv input{width:22px;height:22px;accent-color:var(--blue)}
+.pv.sm{margin:10px 0 0;padding:8px 10px;font-size:13px;background:var(--bg);border:1px dashed var(--line)}
+.pv.sm input{width:18px;height:18px}
+.sub .pv.sm{background:var(--card);border-style:solid}
 .note{font-size:13px;color:var(--mute);margin:8px 2px}
 .box{background:var(--card);border-radius:16px;padding:14px;margin-top:12px;border:1px solid var(--line)}
 .box.ok{background:var(--goldbg);border-color:var(--gold)}
@@ -131,8 +134,8 @@ summary{cursor:pointer;font-weight:700;color:var(--ink);min-height:44px;display:
     <p>프리미어부터는 유효 라인 회원의 추천권이 나에게 있어야 하고, 플래티넘부터는 랭크 컴프레션으로 추천 라인 안 더 아래쪽 회원도 유효 라인으로 인정돼요. 정확한 판정은 도테라 백오피스 기준으로 확인하세요.</p>
   </details>
   <details>
-    <summary>클로드(Claude)를 쓰시나요?</summary>
-    <p class="note" style="margin-top:0">볼륨을 매번 손으로 넣기 번거로우면, 본인 클로드에게 아래처럼 요청해 보세요. 본인이 도테라 사이트에 로그인한 상태에서, 본인 화면에서만 읽어 와 채워 줘요 — 다른 사람 정보에는 접근하지 않아요.</p>
+    <summary>클로드 구독하시나요?</summary>
+    <p class="note" style="margin-top:0">볼륨을 매번 손으로 넣기 번거로우면, 본인 클로드에게 아래처럼 요청해 보세요. 사이트에 직접 들어가서 읽어 오려면 웹 브라우징이 되는 유료 요금제(또는 Claude Code)가 필요해요 — 무료 클로드는 도테라 사이트에 직접 들어가지 못해요. 본인이 도테라 사이트에 로그인한 상태에서, 본인 화면에서만 읽어 와 채워 줘요 — 다른 사람 정보에는 접근하지 않아요.</p>
     <div class="sub" style="display:flex;align-items:center;gap:10px">
       <span id="claudeTipText" style="flex:1">office.doterra.com 상세계보(조직도)에서 내 PV·OV랑 하위 라인 직급을 읽어서, 이 계산기(도테라 직급 계산기)에 채워줘.</span>
       <button class="btn" id="copyClaudeTip" type="button" style="min-height:40px">복사</button>
@@ -189,9 +192,9 @@ function blank(k){
   if(r.type==='personal')return{pv:'',ov:''};
   const s={pv100:false,group:'',legs:[]};
   for(let i=0;i<r.need;i++){
-    if(r.type==='flat')s.legs.push({name:'',vol:''});
-    else if(r.type==='nested')s.legs.push({name:'',total:'',subs:Array.from({length:r.subs},()=>({name:'',vol:''}))});
-    else s.legs.push({name:'',rank:0});
+    if(r.type==='flat')s.legs.push({name:'',vol:'',lrp:false});
+    else if(r.type==='nested')s.legs.push({name:'',total:'',lrp:false,subs:Array.from({length:r.subs},()=>({name:'',vol:'',lrp:false}))});
+    else s.legs.push({name:'',rank:0,lrp:false});
   }
   return s;
 }
@@ -211,18 +214,19 @@ function calc(k){
     return{type:'personal',pv,ov,cur,next,needPv:next?Math.max(0,next.pv-pv):0,needOv:next?Math.max(0,next.ov-ov):0};
   }
   if(r.type==='check'){
-    const legs=s.legs.map(l=>({name:l.name,rank:+l.rank,ok:+l.rank>=r.min}));
+    const legs=s.legs.map(l=>({name:l.name,rank:+l.rank,lrp:!!l.lrp,rankOk:+l.rank>=r.min,ok:+l.rank>=r.min&&!!l.lrp}));
     const okc=legs.filter(l=>l.ok).length;
     return{type:'check',legs,okc,left:Math.max(0,r.need-okc),done:okc>=r.need&&s.pv100};
   }
   const legs=s.legs.map(l=>{
-    if(r.type==='flat'){const v=num(l.vol);return{name:l.name,have:Math.min(v,r.target),goal:r.target,rem:Math.max(0,r.target-v)}}
-    const subs=l.subs.map(x=>{const v=num(x.vol);return{name:x.name,v,rem:Math.max(0,r.subTarget-v)}});
+    if(r.type==='flat'){const v=num(l.vol);const rem=Math.max(0,r.target-v);return{name:l.name,have:Math.min(v,r.target),goal:r.target,rem,lrp:!!l.lrp,full:rem===0&&!!l.lrp}}
+    const subs=l.subs.map(x=>{const v=num(x.vol);const rem=Math.max(0,r.subTarget-v);return{name:x.name,v,rem,lrp:!!x.lrp,full:rem===0&&!!x.lrp}});
     const subRem=subs.reduce((a,b)=>a+b.rem,0);
     const grpRem=r.legGroup?Math.max(0,r.legGroup-num(l.total)):0;
     const rem=Math.max(subRem,grpRem);
     const goal=r.subTarget*r.subs;
-    return{name:l.name,subs,subRem,grpRem,rem,goal,have:goal-subRem};
+    const full=rem===0&&!!l.lrp&&subs.every(x=>x.full);
+    return{name:l.name,subs,subRem,grpRem,rem,goal,have:goal-subRem,lrp:!!l.lrp,full};
   });
   // 라인을 더 많이 넣었으면 가장 가까운 라인부터 필요한 수만큼 계산
   const pick=legs.map((l,i)=>({...l,i})).sort((a,b)=>a.rem-b.rem).slice(0,r.need);
@@ -230,7 +234,7 @@ function calc(k){
   let total=pick.reduce((a,b)=>a+b.rem,0);
   let groupRem=0;
   if(r.group){groupRem=Math.max(0,r.group-num(s.group));total=Math.max(total,groupRem)}
-  const okc=legs.filter(l=>l.rem===0).length;
+  const okc=legs.filter(l=>l.full).length;
   return{type:r.type,legs,used,total,groupRem,okc,done:total===0&&okc>=r.need&&s.pv100};
 }
 
@@ -254,25 +258,29 @@ function form(){
     $('form').innerHTML=h;$('add').style.display='none';return;
   }
   $('add').style.display='';
-  h+=`<label class="pv"><input type="checkbox" id="pv100" ${s.pv100?'checked':''}> 내 PV 100 이상 채웠어요</label>`;
+  h+=`<label class="pv"><input type="checkbox" id="pv100" ${s.pv100?'checked':''}> 내 100PV LRP를 채웠어요</label>`;
   if(r.group)h+=`<div class="box"><div class="bh"><span class="tag">그룹 전체</span><span class="st" id="grpSt"></span></div>
     <div class="f"><label for="grp">현재 내 그룹 전체 볼륨(OV) · 목표 ${fmt(r.group)}</label><input id="grp" class="num" inputmode="numeric" value="${fmtV(s.group)}" placeholder="0"></div></div>`;
   s.legs.forEach((l,i)=>{
     h+=`<div class="box" id="box${i}"><div class="bh"><span class="tag">${r.legName} 라인 ${i+1}</span><span class="st" id="st${i}"></span>${s.legs.length>1?`<button class="x" data-del="${i}" aria-label="라인 삭제">×</button>`:''}</div>`;
     if(r.type==='flat'){
       h+=`<div class="row"><div class="f"><label for="n${i}">${r.legName} 이름</label><input id="n${i}" data-i="${i}" data-f="name" value="${esc(l.name)}" placeholder="이름"></div>
-      <div class="f"><label for="v${i}">현재 볼륨 · 목표 ${fmt(r.target)}</label><input id="v${i}" class="num" inputmode="numeric" data-i="${i}" data-f="vol" value="${fmtV(l.vol)}" placeholder="0"></div></div>`;
+      <div class="f"><label for="v${i}">현재 볼륨 · 목표 ${fmt(r.target)}</label><input id="v${i}" class="num" inputmode="numeric" data-i="${i}" data-f="vol" value="${fmtV(l.vol)}" placeholder="0"></div></div>
+      <label class="pv sm"><input type="checkbox" data-i="${i}" data-f="lrp" ${l.lrp?'checked':''}> 이 라인(${legLabel(r,i,l)}) 100PV LRP 완료</label>`;
     }else if(r.type==='nested'){
       h+=`<div class="row"><div class="f"><label for="n${i}">${r.legName} 이름</label><input id="n${i}" data-i="${i}" data-f="name" value="${esc(l.name)}" placeholder="이름"></div>
-      <div class="f"><label for="t${i}">전체 볼륨${r.legGroup?' · 목표 '+fmt(r.legGroup):' (참고)'}</label><input id="t${i}" class="num" inputmode="numeric" data-i="${i}" data-f="total" value="${fmtV(l.total)}" placeholder="0"></div></div>`;
+      <div class="f"><label for="t${i}">전체 볼륨${r.legGroup?' · 목표 '+fmt(r.legGroup):' (참고)'}</label><input id="t${i}" class="num" inputmode="numeric" data-i="${i}" data-f="total" value="${fmtV(l.total)}" placeholder="0"></div></div>
+      <label class="pv sm"><input type="checkbox" data-i="${i}" data-f="lrp" ${l.lrp?'checked':''}> 이 라인(${legLabel(r,i,l)}) 본인 100PV LRP 완료</label>`;
       l.subs.forEach((x,j)=>{
         h+=`<div class="sub"><div class="row" style="margin-top:0"><div class="f"><label for="sn${i}_${j}">${r.subName} ${j+1} 이름</label><input id="sn${i}_${j}" data-i="${i}" data-j="${j}" data-f="name" value="${esc(x.name)}" placeholder="이름"></div>
         <div class="f"><label for="sv${i}_${j}">현재 볼륨 · 목표 ${fmt(r.subTarget)}</label><input id="sv${i}_${j}" class="num" inputmode="numeric" data-i="${i}" data-j="${j}" data-f="vol" value="${fmtV(x.vol)}" placeholder="0"></div></div>
-        <div class="hint"><span>채울 볼륨</span><b id="sr${i}_${j}"></b></div></div>`;
+        <div class="hint"><span>채울 볼륨</span><b id="sr${i}_${j}"></b></div>
+        <label class="pv sm"><input type="checkbox" data-i="${i}" data-j="${j}" data-f="lrp" ${x.lrp?'checked':''}> ${x.name?esc(x.name):r.subName+' '+(j+1)} 100PV LRP 완료</label></div>`;
       });
     }else{
       h+=`<div class="row"><div class="f"><label for="n${i}">라인 회원 이름</label><input id="n${i}" data-i="${i}" data-f="name" value="${esc(l.name)}" placeholder="이름"></div>
-      <div class="f"><label for="rk${i}">현재 직급</label><select id="rk${i}" data-i="${i}" data-f="rank">${LADDER.map((n,v)=>`<option value="${v}"${+l.rank===v?' selected':''}>${n}</option>`).join('')}</select></div></div>`;
+      <div class="f"><label for="rk${i}">현재 직급</label><select id="rk${i}" data-i="${i}" data-f="rank">${LADDER.map((n,v)=>`<option value="${v}"${+l.rank===v?' selected':''}>${n}</option>`).join('')}</select></div></div>
+      <label class="pv sm"><input type="checkbox" data-i="${i}" data-f="lrp" ${l.lrp?'checked':''}> ${legLabel(r,i,l)} 100PV LRP 완료</label>`;
     }
     h+='</div>';
   });
@@ -301,20 +309,20 @@ function update(){
       <div class="req">${r.legName} 이상 라인 ${c.okc} / ${r.need}${s.pv100?'':' · 내 PV 100 확인 필요'}</div>
       <div class="bars">${c.legs.map((l,i)=>`<div class="br"><span class="n">${legLabel(r,i,l)}</span><div class="trk"><div class="fil${l.ok?' ok':''}" style="width:${Math.min(100,l.rank/r.min*100)}%"></div></div><span class="r">${l.ok?'달성':LADDER[l.rank]}</span></div>`).join('')}</div>`;
     res.innerHTML=h;
-    c.legs.forEach((l,i)=>{const e=$('st'+i);e.className='st '+(l.ok?'fin':'left');e.textContent=l.ok?'유효 라인 ✓':`${r.legName}까지 필요`;$('box'+i).classList.toggle('ok',l.ok)});
+    c.legs.forEach((l,i)=>{const e=$('st'+i);e.className='st '+(l.ok?'fin':'left');e.textContent=l.ok?'유효 라인 ✓':(l.rankOk?'100PV LRP 확인 필요':`${r.legName}까지 필요`);$('box'+i).classList.toggle('ok',l.ok)});
     return c;
   }
   h=`<div class="lab">${r.label}까지 최소로 더 채울 볼륨</div>
     <div class="big">${c.done?'달성!':fmt(c.total)+'<small>볼륨</small>'}</div>
     <div class="req">완성된 라인 ${Math.min(c.okc,r.need)} / ${r.need}${r.group?` · 그룹 OV ${c.groupRem?fmt(c.groupRem)+' 부족':'충족 ✓'}`:''}${s.pv100?'':' · 내 PV 100 확인 필요'}</div>
-    <div class="bars">${c.legs.map((l,i)=>`<div class="br" style="${c.used.has(i)?'':'opacity:.5'}"><span class="n">${legLabel(r,i,l)}</span><div class="trk"><div class="fil${l.rem===0?' ok':''}" style="width:${l.goal?l.have/l.goal*100:0}%"></div></div><span class="r">${l.rem===0?'완성':fmt(l.rem)}</span></div>`).join('')}</div>`;
+    <div class="bars">${c.legs.map((l,i)=>`<div class="br" style="${c.used.has(i)?'':'opacity:.5'}"><span class="n">${legLabel(r,i,l)}</span><div class="trk"><div class="fil${l.full?' ok':''}" style="width:${l.goal?l.have/l.goal*100:0}%"></div></div><span class="r">${l.rem?fmt(l.rem):(l.lrp?'완성':'LRP 필요')}</span></div>`).join('')}</div>`;
   res.innerHTML=h;
   if(r.group){const e=$('grpSt');e.className='st '+(c.groupRem?'left':'fin');e.textContent=c.groupRem?`${fmt(c.groupRem)} 남음`:'충족 ✓'}
   c.legs.forEach((l,i)=>{
-    const e=$('st'+i);e.className='st '+(l.rem?'left':'fin');
-    e.textContent=l.rem?`${fmt(l.rem)} 채우기`:'완성 ✓';
-    $('box'+i).classList.toggle('ok',!l.rem);
-    if(l.subs)l.subs.forEach((x,j)=>{const b=$(`sr${i}_${j}`);b.className=x.rem?'':'z';b.textContent=x.rem?fmt(x.rem):'완료 ✓'});
+    const e=$('st'+i);e.className='st '+(l.full?'fin':'left');
+    e.textContent=l.rem?`${fmt(l.rem)} 채우기`:(l.lrp?'완성 ✓':'100PV LRP 확인 필요');
+    $('box'+i).classList.toggle('ok',l.full);
+    if(l.subs)l.subs.forEach((x,j)=>{const b=$(`sr${i}_${j}`);b.className=x.full?'z':'';b.textContent=x.rem?fmt(x.rem):(x.lrp?'완료 ✓':'100PV LRP 확인 필요')});
     if(l.subs&&r.legGroup&&l.grpRem>l.subRem)e.textContent=`그룹 OV ${fmt(l.grpRem)} 부족`;
   });
   return c;
@@ -331,14 +339,14 @@ function summary(){
     return L.join('\n');
   }
   if(c.type==='check'){
-    c.legs.forEach((l,i)=>L.push(`• ${l.name||r.legName+' '+(i+1)}: ${LADDER[l.rank]} ${l.ok?'✅':''}`));
+    c.legs.forEach((l,i)=>L.push(`• ${l.name||r.legName+' '+(i+1)}: ${LADDER[l.rank]}${l.ok?' ✅':(l.rankOk?' (100PV LRP 확인 필요)':'')}`));
     L.push(c.left?`➡ ${r.legName} 라인 ${c.left}개 더 필요`:'🎉 라인 조건 충족');
     return L.join('\n');
   }
   if(r.group)L.push(`그룹 OV ${fmt(num(s.group))} / ${fmt(r.group)} ${c.groupRem?`(${fmt(c.groupRem)} 부족)`:'✅'}`);
   c.legs.forEach((l,i)=>{
-    L.push(`• ${l.name||r.legName+' '+(i+1)}: ${l.rem?fmt(l.rem)+' 채우기':'완성 ✅'}`);
-    if(l.subs)l.subs.forEach((x,j)=>L.push(`   - ${s.legs[i].subs[j].name||r.subName+' '+(j+1)}: ${fmt(x.v)} → ${x.rem?fmt(x.rem)+' 채우기':'완료'}`));
+    L.push(`• ${l.name||r.legName+' '+(i+1)}: ${l.rem?fmt(l.rem)+' 채우기':(l.lrp?'완성 ✅':'100PV LRP 확인 필요')}`);
+    if(l.subs)l.subs.forEach((x,j)=>L.push(`   - ${s.legs[i].subs[j].name||r.subName+' '+(j+1)}: ${fmt(x.v)} → ${x.rem?fmt(x.rem)+' 채우기':(x.lrp?'완료':'100PV LRP 확인 필요')}`));
   });
   L.push(c.done?'🎉 '+r.label+' 달성!':`➡ 최소 ${fmt(c.total)} 더 채우면 ${r.label}`);
   if(!s.pv100)L.push('※ 내 PV 100 확인 필요');
@@ -362,7 +370,11 @@ $('form').addEventListener('input',e=>{
   else if(t.id==='pv100'){s.pv100=t.checked}
   else if(t.dataset.i!=null){
     const l=s.legs[+t.dataset.i];
-    if(t.dataset.j!=null)l.subs[+t.dataset.j][t.dataset.f]=v;
+    if(t.dataset.f==='lrp'){
+      if(t.dataset.j!=null)l.subs[+t.dataset.j].lrp=t.checked;
+      else l.lrp=t.checked;
+    }
+    else if(t.dataset.j!=null)l.subs[+t.dataset.j][t.dataset.f]=v;
     else l[t.dataset.f]=t.dataset.f==='rank'?+t.value:v;
   }
   save();update();
@@ -371,7 +383,7 @@ $('form').addEventListener('change',e=>{if(e.target.id==='pv100'){st.data[st.cur
 $('form').addEventListener('click',e=>{const d=e.target.closest('[data-del]');if(!d)return;st.data[st.cur].legs.splice(+d.dataset.del,1);save();form();update()});
 $('add').addEventListener('click',()=>{
   const r=RANKS[st.cur],s=st.data[st.cur];
-  s.legs.push(r.type==='flat'?{name:'',vol:''}:r.type==='nested'?{name:'',total:'',subs:Array.from({length:r.subs},()=>({name:'',vol:''}))}:{name:'',rank:0});
+  s.legs.push(r.type==='flat'?{name:'',vol:'',lrp:false}:r.type==='nested'?{name:'',total:'',lrp:false,subs:Array.from({length:r.subs},()=>({name:'',vol:'',lrp:false}))}:{name:'',rank:0,lrp:false});
   save();form();update();toast('라인을 추가했어요');
 });
 let resetArm=false;
