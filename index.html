@@ -130,6 +130,14 @@ summary{cursor:pointer;font-weight:700;color:var(--ink);min-height:44px;display:
     </table>
     <p>프리미어부터는 유효 라인 회원의 추천권이 나에게 있어야 하고, 플래티넘부터는 랭크 컴프레션으로 추천 라인 안 더 아래쪽 회원도 유효 라인으로 인정돼요. 정확한 판정은 도테라 백오피스 기준으로 확인하세요.</p>
   </details>
+  <details>
+    <summary>클로드(Claude)를 쓰시나요?</summary>
+    <p class="note" style="margin-top:0">볼륨을 매번 손으로 넣기 번거로우면, 본인 클로드에게 아래처럼 요청해 보세요. 본인이 도테라 사이트에 로그인한 상태에서, 본인 화면에서만 읽어 와 채워 줘요 — 다른 사람 정보에는 접근하지 않아요.</p>
+    <div class="sub" style="display:flex;align-items:center;gap:10px">
+      <span id="claudeTipText" style="flex:1">office.doterra.com 상세계보(조직도)에서 내 PV·OV랑 하위 라인 직급을 읽어서, 이 계산기(도테라 직급 계산기)에 채워줘.</span>
+      <button class="btn" id="copyClaudeTip" type="button" style="min-height:40px">복사</button>
+    </div>
+  </details>
 </div>
 <div class="toast" id="toast"></div>
 
@@ -371,11 +379,12 @@ $('reset').addEventListener('click',()=>{
   if(!resetArm){resetArm=true;$('reset').textContent='한 번 더 누르면 초기화';setTimeout(()=>{resetArm=false;$('reset').textContent='이 직급 초기화'},3000);return}
   resetArm=false;$('reset').textContent='이 직급 초기화';st.data[st.cur]=blank(st.cur);save();full();toast('초기화했어요');
 });
-$('copy').addEventListener('click',async()=>{
-  const text=summary();
-  try{await navigator.clipboard.writeText(text);toast('복사됐어요! 카톡에 붙여넣기 하세요')}
-  catch(e){const ta=document.createElement('textarea');ta.value=text;document.body.appendChild(ta);ta.select();let ok=false;try{ok=document.execCommand('copy')}catch(_){}ta.remove();toast(ok?'복사됐어요!':'복사가 막혀 있어요. 결과 화면을 캡처해 주세요')}
-});
+async function copyText(text,okMsg){
+  try{await navigator.clipboard.writeText(text);toast(okMsg)}
+  catch(e){const ta=document.createElement('textarea');ta.value=text;document.body.appendChild(ta);ta.select();let ok=false;try{ok=document.execCommand('copy')}catch(_){}ta.remove();toast(ok?okMsg:'복사가 막혀 있어요. 화면을 캡처해 주세요')}
+}
+$('copy').addEventListener('click',()=>copyText(summary(),'복사됐어요! 카톡에 붙여넣기 하세요'));
+$('copyClaudeTip').addEventListener('click',()=>copyText($('claudeTipText').textContent,'복사됐어요! 내 클로드에게 붙여넣으세요'));
 
 /* ---------- 회원 확인 화면 ---------- */
 function gSay(msg,lvl){ const m=$('gMsg'); m.textContent=msg; m.style.color=lvl==='err'?'var(--red)':lvl==='ok'?'var(--gold)':'var(--mute)'; }
