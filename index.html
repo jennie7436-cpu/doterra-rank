@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>도테라 직급 계산기</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 사업 파트너가 휴대폰으로 바로 쓰는 차분하고 단단한 업무 도구
+   IDEA: 도테라 보상플랜 슬라이드의 조직도 — 라인(레그)별 막대가 채워지는 모습
+   PICTURE: 상단의 큰 '남은 볼륨' 숫자 + 라인별 채움 막대
+   COLOUR and TYPE: 슬라이드의 네이비 + 하늘색, 달성은 골드 / Noto Sans KR
+   LAYOUT: 네이비 헤더 밴드 → 직급 칩 → 결과 카드 → 입력 카드 한 줄 흐름 */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0c1424);--card:light-dark(#f3f6fa,#15213a);--line:light-dark(#dbe3ee,#26365a);
+--ink:light-dark(#16213a,#e8eef8);--mute:light-dark(#5d6b84,#9aabc8);
+--navy:#1f3157;--blue:#3d8fd1;--blue2:light-dark(#d6e8f7,#1d3a5f);--gold:#c79a1e;--goldbg:light-dark(#fbf3dc,#3a2f10);--red:light-dark(#c2410c,#fb923c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
+header{background:var(--navy);color:#fff;padding:22px max(5vw,16px) 18px}
+header h1{margin:0;font-size:clamp(24px,6vw,34px);line-height:1.1;font-weight:900;letter-spacing:-.5px}
+header p{margin:6px 0 0;color:#b9cbe6;font-size:14px}
+.wrap{max-width:720px;margin:0 auto;padding:0 max(4vw,14px) 60px}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:14px 0 10px;scrollbar-width:none;position:sticky;top:0;background:var(--bg);z-index:5}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);font:500 15px "Noto Sans KR",sans-serif;padding:9px 15px;border-radius:999px;min-height:44px;cursor:pointer}
+.chip.on{background:var(--navy);border-color:var(--navy);color:#fff}
+:root[data-theme=dark] .chip.on,.dk .chip.on{background:var(--blue);border-color:var(--blue)}
+.chip.done{border-color:var(--gold);color:var(--gold)}
+.chip.done.on{background:var(--navy);border-color:var(--navy);color:#ffe8a3}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.res{border-radius:18px;background:var(--navy);color:#fff;padding:20px;margin-top:6px}
+.res.done{background:linear-gradient(135deg,#a37c12,#d4a62a)}
+.res .lab{font-size:14px;color:#c4d4ec}.res.done .lab{color:#fff6dc}
+.big{font-size:clamp(40px,12vw,60px);font-weight:900;line-height:1.05;letter-spacing:-1px;white-space:nowrap}
+.big small{font-size:.38em;font-weight:700;margin-left:4px}
+.req{margin:8px 0 14px;font-size:14px;color:#dbe6f6}
+.bars{display:grid;gap:9px}
+.br{display:grid;grid-template-columns:5.5em minmax(0,1fr) auto;gap:10px;align-items:center;font-size:13px}
+.br .n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.trk{height:12px;border-radius:6px;background:rgba(255,255,255,.18);overflow:hidden}
+.fil{height:100%;background:#8cc8f5;border-radius:6px;transition:width .35s}
+.fil.ok{background:#ffd75e}
+.br .r{white-space:nowrap;font-weight:700;text-align:right}
+.pv{display:flex;align-items:center;gap:10px;margin:16px 0 4px;padding:12px 14px;border-radius:12px;background:var(--card);font-size:15px;cursor:pointer}
+.pv input{width:22px;height:22px;accent-color:var(--blue)}
+.note{font-size:13px;color:var(--mute);margin:8px 2px}
+.box{background:var(--card);border-radius:16px;padding:14px;margin-top:12px;border:1px solid var(--line)}
+.box.ok{background:var(--goldbg);border-color:var(--gold)}
+.bh{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.tag{font-size:12px;font-weight:700;color:#fff;background:var(--blue);border-radius:6px;padding:2px 8px;white-space:nowrap}
+.box.ok .tag{background:var(--gold)}
+.bh .st{margin-left:auto;font-size:14px;font-weight:700;white-space:nowrap}
+.st.left{color:var(--red)}.st.fin{color:var(--gold)}
+.row{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:8px;margin-top:8px}
+.f label{display:block;font-size:12px;color:var(--mute);margin:0 0 3px 2px}
+.f input,.f select{width:100%;font:16px "Noto Sans KR",sans-serif;padding:10px 12px;min-height:46px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink)}
+.f input.num{text-align:right;font-variant-numeric:tabular-nums}
+.sub{margin-top:10px;padding:10px 12px;border-radius:12px;background:var(--bg);border:1px dashed var(--line)}
+.sub .hint{display:flex;justify-content:space-between;font-size:13px;margin-top:5px;color:var(--mute)}
+.sub .hint b{color:var(--red);white-space:nowrap}.sub .hint b.z{color:var(--gold)}
+.x{border:0;background:none;color:var(--mute);font-size:22px;line-height:1;cursor:pointer;min-width:36px;min-height:36px;border-radius:8px}
+.acts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px}
+.btn{font:700 15px "Noto Sans KR",sans-serif;min-height:50px;border-radius:12px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer;padding:8px}
+.btn.pri{background:var(--blue);border-color:var(--blue);color:#fff;grid-column:1/-1}
+.btn.warn{color:var(--red)}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(120px);background:var(--navy);color:#fff;padding:12px 20px;border-radius:999px;font-size:15px;transition:transform .3s;z-index:9}
+.toast.show{transform:translateX(-50%) translateY(0)}
+.table{width:100%;border-collapse:collapse;font-size:14px;margin-top:8px}
+.table td,.table th{padding:7px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+.table th:first-child,.table td:first-child{text-align:left}
+.table tr.me td{font-weight:700;color:var(--blue)}
+details{margin-top:18px;font-size:14px;color:var(--mute)}
+summary{cursor:pointer;font-weight:700;color:var(--ink);min-height:44px;display:flex;align-items:center}
+@media(prefers-reduced-motion:reduce){.fil,.toast{transition:none}}
+</style>
+</head>
+<body>
+<header>
+  <h1>도테라 직급 계산기</h1>
+  <p>이름과 볼륨만 넣으면 직급까지 남은 볼륨을 바로 계산해요</p>
+</header>
+<div class="wrap" id="gate" hidden>
+  <div class="box">
+    <div class="bh"><span class="tag">회원 확인</span></div>
+    <p class="note" style="margin-top:0">계산기를 쓰려면 성명과 도테라 회원번호로 확인이 필요해요. 한 번 확인되면 이 기기에서는 다시 묻지 않아요.</p>
+    <div class="row">
+      <div class="f"><label for="gName">성명</label><input id="gName" autocomplete="off" placeholder="이름"></div>
+      <div class="f"><label for="gId">회원번호</label><input id="gId" inputmode="numeric" autocomplete="off" placeholder="숫자만"></div>
+    </div>
+    <p id="gMsg" class="note" style="min-height:1.4em"></p>
+    <details id="gCodeBox">
+      <summary>승인 코드를 받았어요</summary>
+      <div class="row" style="margin-top:8px">
+        <input id="gCode" inputmode="numeric" maxlength="6" placeholder="6자리 코드" style="flex:1">
+        <button class="btn" id="gCodeOk" type="button">코드로 확인</button>
+      </div>
+    </details>
+  </div>
+  <div class="acts"><button class="btn pri" id="gAsk" type="button" style="grid-column:1/-1">확인 요청</button></div>
+</div>
+<div class="wrap" id="appBody" hidden>
+  <nav class="chips" id="chips" aria-label="목표 직급"></nav>
+  <section class="res" id="res" aria-live="polite"></section>
+  <div id="form"></div>
+  <div class="acts">
+    <button class="btn pri" id="copy">결과 복사하기 (카톡에 붙여넣기)</button>
+    <button class="btn" id="add">+ 라인 추가</button>
+    <button class="btn warn" id="reset">이 직급 초기화</button>
+  </div>
+  <p class="note" id="whoAmI" style="text-align:center"></p>
+  <details>
+    <summary>직급 조건 한눈에 보기</summary>
+    <table class="table">
+      <tr><th>직급</th><th>조건</th></tr>
+      <tr><td>컨설턴트</td><td>50PV</td></tr>
+      <tr><td>매니저</td><td>100PV · 500OV</td></tr>
+      <tr><td>디렉터</td><td>100PV · 1,000OV</td></tr>
+      <tr><td>이그제큐티브</td><td>100PV · 2,000OV</td></tr>
+      <tr><td>엘리트</td><td>100PV · 3,000OV</td></tr>
+      <tr><td>프리미어</td><td>5,000OV · 이그제큐티브 2라인</td></tr>
+      <tr><td>실버</td><td>엘리트 3라인</td></tr>
+      <tr><td>골드</td><td>프리미어 3라인</td></tr>
+      <tr><td>플래티넘</td><td>실버 3라인</td></tr>
+      <tr><td>다이아몬드</td><td>실버 4라인</td></tr>
+      <tr><td>블루 다이아몬드</td><td>골드 5라인</td></tr>
+      <tr><td>프레지덴셜 다이아몬드</td><td>플래티넘 6라인</td></tr>
+    </table>
+    <p>프리미어부터는 유효 라인 회원의 추천권이 나에게 있어야 하고, 플래티넘부터는 랭크 컴프레션으로 추천 라인 안 더 아래쪽 회원도 유효 라인으로 인정돼요. 정확한 판정은 도테라 백오피스 기준으로 확인하세요.</p>
+  </details>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+{
+const RANKS={
+  personal:{label:'엘리트까지',type:'personal'},
+  premier:{label:'프리미어',type:'flat',need:2,legName:'이그제큐티브',target:2000,group:5000},
+  silver:{label:'실버',type:'flat',need:3,legName:'엘리트',target:3000},
+  gold:{label:'골드',type:'nested',need:3,legName:'프리미어',subs:2,subName:'이그제큐티브',subTarget:2000,legGroup:5000},
+  platinum:{label:'플래티넘',type:'nested',need:3,legName:'실버',subs:3,subName:'엘리트',subTarget:3000},
+  diamond:{label:'다이아몬드',type:'nested',need:4,legName:'실버',subs:3,subName:'엘리트',subTarget:3000},
+  blue:{label:'블루 다이아',type:'check',need:5,legName:'골드',min:8},
+  pres:{label:'프레지덴셜',type:'check',need:6,legName:'플래티넘',min:9}
+};
+const ORDER=['personal','premier','silver','gold','platinum','diamond','blue','pres'];
+const LADDER=['없음','컨설턴트','매니저','디렉터','이그제큐티브','엘리트','프리미어','실버','골드','플래티넘','다이아몬드','블루 다이아몬드','프레지덴셜'];
+const PERSONAL=[{n:'컨설턴트',pv:50,ov:0},{n:'매니저',pv:100,ov:500},{n:'디렉터',pv:100,ov:1000},{n:'이그제큐티브',pv:100,ov:2000},{n:'엘리트',pv:100,ov:3000}];
+const KEY='doterra-rank-calc-v1';
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const num=v=>{const n=parseInt(String(v??'').replace(/[^\d]/g,''),10);return isNaN(n)?0:n};
+const fmt=n=>n.toLocaleString('ko-KR');
+const fmtV=v=>{const d=String(v??'').replace(/[^\d]/g,'');return d?Number(d).toLocaleString('ko-KR'):''};
+
+/* ---------- 회원 확인 (견적서·서류작성기·아로마 제안서와 같은 구글시트/Apps Script 승인) ---------- */
+const SECRET='qt-7f3a9c-견적서-관리자';
+const APPROVE_API='https://script.google.com/macros/s/AKfycbyBySsfc4BLMN6Y3mmD2rX9mz5JOSd3cCI5Jd1ffJjNtdRj20DU6JW0Nja3uJEYL-zf/exec';
+function hash53(str){ let h1=0xdeadbeef,h2=0x41c6ce57; for(let i=0;i<str.length;i++){const ch=str.charCodeAt(i); h1=Math.imul(h1^ch,2654435761); h2=Math.imul(h2^ch,1597334677);}
+  h1=Math.imul(h1^(h1>>>16),2246822507)^Math.imul(h2^(h2>>>13),3266489909); h2=Math.imul(h2^(h2>>>16),2246822507)^Math.imul(h1^(h1>>>13),3266489909);
+  return 4294967296*(2097151&h2)+(h1>>>0); }
+const digits=s=>String(s||'').replace(/\D/g,'');
+const memberKey=s=>digits(s).replace(/^0+/,'');
+function rankcalcCode(member){ return String(hash53(SECRET+'|rankcalc|'+memberKey(member))%1000000).padStart(6,'0'); }
+const RC_KEY='dtc.rc.v1';
+function loadRc(){ try{return JSON.parse(localStorage.getItem(RC_KEY)||'{}')||{};}catch(e){return {};} }
+function saveRc(o){ try{localStorage.setItem(RC_KEY,JSON.stringify(o)); return true;}catch(e){return false;} }
+let RC=loadRc();
+function rcApproved(){ return !!(RC.id && RC.name && RC.code===rankcalcCode(RC.id)); }
+async function askServerOnce(body){
+  const ctl=typeof AbortController!=='undefined'?new AbortController():null; const t=setTimeout(()=>ctl&&ctl.abort(),20000);
+  try{ const r=await fetch(APPROVE_API,{method:'POST',body:JSON.stringify(body),signal:ctl?ctl.signal:undefined,redirect:'follow'}); if(!r.ok) throw new Error('http_'+r.status); return await r.json(); }
+  finally{ clearTimeout(t); }
+}
+async function askServer(body){ try{return await askServerOnce(body);}catch(e){ await new Promise(r=>setTimeout(r,1500)); return await askServerOnce(body);} }
+
+function blank(k){
+  const r=RANKS[k];
+  if(r.type==='personal')return{pv:'',ov:''};
+  const s={pv100:false,group:'',legs:[]};
+  for(let i=0;i<r.need;i++){
+    if(r.type==='flat')s.legs.push({name:'',vol:''});
+    else if(r.type==='nested')s.legs.push({name:'',total:'',subs:Array.from({length:r.subs},()=>({name:'',vol:''}))});
+    else s.legs.push({name:'',rank:0});
+  }
+  return s;
+}
+let st;
+try{st=JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){st=null}
+if(!st||!st.data){st={cur:'silver',data:{}}}
+ORDER.forEach(k=>{if(!st.data[k])st.data[k]=blank(k)});
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}};
+
+/* ---------- 계산 ---------- */
+function calc(k){
+  const r=RANKS[k],s=st.data[k];
+  if(r.type==='personal'){
+    const pv=num(s.pv),ov=num(s.ov);
+    let cur=-1;PERSONAL.forEach((p,i)=>{if(pv>=p.pv&&ov>=p.ov)cur=i});
+    const next=PERSONAL[cur+1];
+    return{type:'personal',pv,ov,cur,next,needPv:next?Math.max(0,next.pv-pv):0,needOv:next?Math.max(0,next.ov-ov):0};
+  }
+  if(r.type==='check'){
+    const legs=s.legs.map(l=>({name:l.name,rank:+l.rank,ok:+l.rank>=r.min}));
+    const okc=legs.filter(l=>l.ok).length;
+    return{type:'check',legs,okc,left:Math.max(0,r.need-okc),done:okc>=r.need&&s.pv100};
+  }
+  const legs=s.legs.map(l=>{
+    if(r.type==='flat'){const v=num(l.vol);return{name:l.name,have:Math.min(v,r.target),goal:r.target,rem:Math.max(0,r.target-v)}}
+    const subs=l.subs.map(x=>{const v=num(x.vol);return{name:x.name,v,rem:Math.max(0,r.subTarget-v)}});
+    const subRem=subs.reduce((a,b)=>a+b.rem,0);
+    const grpRem=r.legGroup?Math.max(0,r.legGroup-num(l.total)):0;
+    const rem=Math.max(subRem,grpRem);
+    const goal=r.subTarget*r.subs;
+    return{name:l.name,subs,subRem,grpRem,rem,goal,have:goal-subRem};
+  });
+  // 라인을 더 많이 넣었으면 가장 가까운 라인부터 필요한 수만큼 계산
+  const pick=legs.map((l,i)=>({...l,i})).sort((a,b)=>a.rem-b.rem).slice(0,r.need);
+  const used=new Set(pick.map(p=>p.i));
+  let total=pick.reduce((a,b)=>a+b.rem,0);
+  let groupRem=0;
+  if(r.group){groupRem=Math.max(0,r.group-num(s.group));total=Math.max(total,groupRem)}
+  const okc=legs.filter(l=>l.rem===0).length;
+  return{type:r.type,legs,used,total,groupRem,okc,done:total===0&&okc>=r.need&&s.pv100};
+}
+
+/* ---------- 화면 ---------- */
+function chips(){
+  $('chips').innerHTML=ORDER.map(k=>{
+    const c=calc(k),done=k==='personal'?!c.next:c.done;
+    return `<button class="chip${k===st.cur?' on':''}${done?' done':''}" data-k="${k}">${done?'✓ ':''}${RANKS[k].label}</button>`;
+  }).join('');
+}
+function legLabel(r,i,l){return l.name?esc(l.name):`${r.legName} ${i+1}`}
+
+function form(){
+  const k=st.cur,r=RANKS[k],s=st.data[k];
+  let h='';
+  if(r.type==='personal'){
+    h=`<div class="box"><div class="bh"><span class="tag">내 볼륨</span></div>
+      <div class="row"><div class="f"><label for="ppv">PV (개인 볼륨)</label><input id="ppv" class="num" inputmode="numeric" data-p="pv" value="${fmtV(s.pv)}" placeholder="0"></div>
+      <div class="f"><label for="pov">OV (조직 볼륨)</label><input id="pov" class="num" inputmode="numeric" data-p="ov" value="${fmtV(s.ov)}" placeholder="0"></div></div></div>
+      <p class="note">컨설턴트~엘리트는 유효 라인 조건 없이 PV·OV만 채우면 달성돼요.</p>`;
+    $('form').innerHTML=h;$('add').style.display='none';return;
+  }
+  $('add').style.display='';
+  h+=`<label class="pv"><input type="checkbox" id="pv100" ${s.pv100?'checked':''}> 내 PV 100 이상 채웠어요</label>`;
+  if(r.group)h+=`<div class="box"><div class="bh"><span class="tag">그룹 전체</span><span class="st" id="grpSt"></span></div>
+    <div class="f"><label for="grp">현재 내 그룹 전체 볼륨(OV) · 목표 ${fmt(r.group)}</label><input id="grp" class="num" inputmode="numeric" value="${fmtV(s.group)}" placeholder="0"></div></div>`;
+  s.legs.forEach((l,i)=>{
+    h+=`<div class="box" id="box${i}"><div class="bh"><span class="tag">${r.legName} 라인 ${i+1}</span><span class="st" id="st${i}"></span>${s.legs.length>1?`<button class="x" data-del="${i}" aria-label="라인 삭제">×</button>`:''}</div>`;
+    if(r.type==='flat'){
+      h+=`<div class="row"><div class="f"><label for="n${i}">${r.legName} 이름</label><input id="n${i}" data-i="${i}" data-f="name" value="${esc(l.name)}" placeholder="이름"></div>
+      <div class="f"><label for="v${i}">현재 볼륨 · 목표 ${fmt(r.target)}</label><input id="v${i}" class="num" inputmode="numeric" data-i="${i}" data-f="vol" value="${fmtV(l.vol)}" placeholder="0"></div></div>`;
+    }else if(r.type==='nested'){
+      h+=`<div class="row"><div class="f"><label for="n${i}">${r.legName} 이름</label><input id="n${i}" data-i="${i}" data-f="name" value="${esc(l.name)}" placeholder="이름"></div>
+      <div class="f"><label for="t${i}">전체 볼륨${r.legGroup?' · 목표 '+fmt(r.legGroup):' (참고)'}</label><input id="t${i}" class="num" inputmode="numeric" data-i="${i}" data-f="total" value="${fmtV(l.total)}" placeholder="0"></div></div>`;
+      l.subs.forEach((x,j)=>{
+        h+=`<div class="sub"><div class="row" style="margin-top:0"><div class="f"><label for="sn${i}_${j}">${r.subName} ${j+1} 이름</label><input id="sn${i}_${j}" data-i="${i}" data-j="${j}" data-f="name" value="${esc(x.name)}" placeholder="이름"></div>
+        <div class="f"><label for="sv${i}_${j}">현재 볼륨 · 목표 ${fmt(r.subTarget)}</label><input id="sv${i}_${j}" class="num" inputmode="numeric" data-i="${i}" data-j="${j}" data-f="vol" value="${fmtV(x.vol)}" placeholder="0"></div></div>
+        <div class="hint"><span>채울 볼륨</span><b id="sr${i}_${j}"></b></div></div>`;
+      });
+    }else{
+      h+=`<div class="row"><div class="f"><label for="n${i}">라인 회원 이름</label><input id="n${i}" data-i="${i}" data-f="name" value="${esc(l.name)}" placeholder="이름"></div>
+      <div class="f"><label for="rk${i}">현재 직급</label><select id="rk${i}" data-i="${i}" data-f="rank">${LADDER.map((n,v)=>`<option value="${v}"${+l.rank===v?' selected':''}>${n}</option>`).join('')}</select></div></div>`;
+    }
+    h+='</div>';
+  });
+  if(['platinum','diamond','blue','pres'].includes(k))h+=`<p class="note">랭크 컴프레션 적용 직급이에요. 추천 라인 안 더 아래에 있는 ${r.legName}도 한 라인으로 넣으면 돼요.</p>`;
+  if(s.legs.length>r.need)h+=`<p class="note">라인이 ${s.legs.length}개라서, 가장 가까운 ${r.need}개 라인 기준으로 계산했어요.</p>`;
+  $('form').innerHTML=h;
+}
+
+function update(){
+  chips();
+  const k=st.cur,r=RANKS[k],s=st.data[k],c=calc(k);
+  const res=$('res');let h='';
+  if(c.type==='personal'){
+    const curN=c.cur>=0?PERSONAL[c.cur].n:'아직 없음';
+    res.classList.toggle('done',!c.next);
+    if(!c.next)h=`<div class="lab">현재 직급 · ${curN}</div><div class="big">엘리트 달성!</div><div class="req">다음은 프리미어예요. 위에서 프리미어를 눌러 라인을 채워 보세요.</div>`;
+    else h=`<div class="lab">현재 직급 · ${curN} → 다음 ${c.next.n}</div><div class="big">${fmt(c.needOv)}<small>OV 남음</small></div>
+      <div class="req">PV ${c.needPv?fmt(c.needPv)+' 더 필요':'충족 ✓'}</div>
+      <div class="bars">${PERSONAL.map((p,i)=>{const w=p.ov?Math.min(100,c.ov/p.ov*100):(c.pv>=p.pv?100:Math.min(100,c.pv/p.pv*100));const ok=i<=c.cur;return`<div class="br"><span class="n">${p.n}</span><div class="trk"><div class="fil${ok?' ok':''}" style="width:${w}%"></div></div><span class="r">${ok?'달성':fmt(Math.max(0,p.ov-c.ov))}</span></div>`}).join('')}</div>`;
+    res.innerHTML=h;return c;
+  }
+  res.classList.toggle('done',c.done);
+  if(c.type==='check'){
+    h=`<div class="lab">${r.label} 목표 · ${r.legName} ${r.need}라인</div>
+      <div class="big">${c.left?c.left+'<small>라인 남음</small>':'조건 충족!'}</div>
+      <div class="req">${r.legName} 이상 라인 ${c.okc} / ${r.need}${s.pv100?'':' · 내 PV 100 확인 필요'}</div>
+      <div class="bars">${c.legs.map((l,i)=>`<div class="br"><span class="n">${legLabel(r,i,l)}</span><div class="trk"><div class="fil${l.ok?' ok':''}" style="width:${Math.min(100,l.rank/r.min*100)}%"></div></div><span class="r">${l.ok?'달성':LADDER[l.rank]}</span></div>`).join('')}</div>`;
+    res.innerHTML=h;
+    c.legs.forEach((l,i)=>{const e=$('st'+i);e.className='st '+(l.ok?'fin':'left');e.textContent=l.ok?'유효 라인 ✓':`${r.legName}까지 필요`;$('box'+i).classList.toggle('ok',l.ok)});
+    return c;
+  }
+  h=`<div class="lab">${r.label}까지 최소로 더 채울 볼륨</div>
+    <div class="big">${c.done?'달성!':fmt(c.total)+'<small>볼륨</small>'}</div>
+    <div class="req">완성된 라인 ${Math.min(c.okc,r.need)} / ${r.need}${r.group?` · 그룹 OV ${c.groupRem?fmt(c.groupRem)+' 부족':'충족 ✓'}`:''}${s.pv100?'':' · 내 PV 100 확인 필요'}</div>
+    <div class="bars">${c.legs.map((l,i)=>`<div class="br" style="${c.used.has(i)?'':'opacity:.5'}"><span class="n">${legLabel(r,i,l)}</span><div class="trk"><div class="fil${l.rem===0?' ok':''}" style="width:${l.goal?l.have/l.goal*100:0}%"></div></div><span class="r">${l.rem===0?'완성':fmt(l.rem)}</span></div>`).join('')}</div>`;
+  res.innerHTML=h;
+  if(r.group){const e=$('grpSt');e.className='st '+(c.groupRem?'left':'fin');e.textContent=c.groupRem?`${fmt(c.groupRem)} 남음`:'충족 ✓'}
+  c.legs.forEach((l,i)=>{
+    const e=$('st'+i);e.className='st '+(l.rem?'left':'fin');
+    e.textContent=l.rem?`${fmt(l.rem)} 채우기`:'완성 ✓';
+    $('box'+i).classList.toggle('ok',!l.rem);
+    if(l.subs)l.subs.forEach((x,j)=>{const b=$(`sr${i}_${j}`);b.className=x.rem?'':'z';b.textContent=x.rem?fmt(x.rem):'완료 ✓'});
+    if(l.subs&&r.legGroup&&l.grpRem>l.subRem)e.textContent=`그룹 OV ${fmt(l.grpRem)} 부족`;
+  });
+  return c;
+}
+function full(){chips();form();update()}
+
+/* ---------- 결과 텍스트 ---------- */
+function summary(){
+  const k=st.cur,r=RANKS[k],s=st.data[k],c=calc(k);
+  const L=[`[도테라 ${r.type==='personal'?'직급':r.label} 계산]`];
+  if(c.type==='personal'){
+    L.push(`PV ${fmt(c.pv)} / OV ${fmt(c.ov)}`,`현재: ${c.cur>=0?PERSONAL[c.cur].n:'없음'}`);
+    if(c.next)L.push(`다음 ${c.next.n}까지: OV ${fmt(c.needOv)}${c.needPv?`, PV ${fmt(c.needPv)}`:''}`);
+    return L.join('\n');
+  }
+  if(c.type==='check'){
+    c.legs.forEach((l,i)=>L.push(`• ${l.name||r.legName+' '+(i+1)}: ${LADDER[l.rank]} ${l.ok?'✅':''}`));
+    L.push(c.left?`➡ ${r.legName} 라인 ${c.left}개 더 필요`:'🎉 라인 조건 충족');
+    return L.join('\n');
+  }
+  if(r.group)L.push(`그룹 OV ${fmt(num(s.group))} / ${fmt(r.group)} ${c.groupRem?`(${fmt(c.groupRem)} 부족)`:'✅'}`);
+  c.legs.forEach((l,i)=>{
+    L.push(`• ${l.name||r.legName+' '+(i+1)}: ${l.rem?fmt(l.rem)+' 채우기':'완성 ✅'}`);
+    if(l.subs)l.subs.forEach((x,j)=>L.push(`   - ${s.legs[i].subs[j].name||r.subName+' '+(j+1)}: ${fmt(x.v)} → ${x.rem?fmt(x.rem)+' 채우기':'완료'}`));
+  });
+  L.push(c.done?'🎉 '+r.label+' 달성!':`➡ 최소 ${fmt(c.total)} 더 채우면 ${r.label}`);
+  if(!s.pv100)L.push('※ 내 PV 100 확인 필요');
+  return L.join('\n');
+}
+function toast(t){const e=$('toast');e.textContent=t;e.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('show'),1800)}
+
+/* ---------- 이벤트 ---------- */
+$('chips').addEventListener('click',e=>{const b=e.target.closest('.chip');if(!b)return;st.cur=b.dataset.k;save();full();resetArm=false;$('reset').textContent='이 직급 초기화'});
+$('form').addEventListener('input',e=>{
+  const t=e.target,k=st.cur,s=st.data[k];
+  let v=t.value;
+  if(t.classList.contains('num')){
+    const raw=v.replace(/[^\d]/g,'').slice(0,9);
+    v=raw;
+    const shown=raw?Number(raw).toLocaleString('ko-KR'):'';
+    if(t.value!==shown)t.value=shown;
+  }
+  if(t.dataset.p){s[t.dataset.p]=v}
+  else if(t.id==='grp'){s.group=v}
+  else if(t.id==='pv100'){s.pv100=t.checked}
+  else if(t.dataset.i!=null){
+    const l=s.legs[+t.dataset.i];
+    if(t.dataset.j!=null)l.subs[+t.dataset.j][t.dataset.f]=v;
+    else l[t.dataset.f]=t.dataset.f==='rank'?+t.value:v;
+  }
+  save();update();
+});
+$('form').addEventListener('change',e=>{if(e.target.id==='pv100'){st.data[st.cur].pv100=e.target.checked;save();update()}});
+$('form').addEventListener('click',e=>{const d=e.target.closest('[data-del]');if(!d)return;st.data[st.cur].legs.splice(+d.dataset.del,1);save();form();update()});
+$('add').addEventListener('click',()=>{
+  const r=RANKS[st.cur],s=st.data[st.cur];
+  s.legs.push(r.type==='flat'?{name:'',vol:''}:r.type==='nested'?{name:'',total:'',subs:Array.from({length:r.subs},()=>({name:'',vol:''}))}:{name:'',rank:0});
+  save();form();update();toast('라인을 추가했어요');
+});
+let resetArm=false;
+$('reset').addEventListener('click',()=>{
+  if(!resetArm){resetArm=true;$('reset').textContent='한 번 더 누르면 초기화';setTimeout(()=>{resetArm=false;$('reset').textContent='이 직급 초기화'},3000);return}
+  resetArm=false;$('reset').textContent='이 직급 초기화';st.data[st.cur]=blank(st.cur);save();full();toast('초기화했어요');
+});
+$('copy').addEventListener('click',async()=>{
+  const text=summary();
+  try{await navigator.clipboard.writeText(text);toast('복사됐어요! 카톡에 붙여넣기 하세요')}
+  catch(e){const ta=document.createElement('textarea');ta.value=text;document.body.appendChild(ta);ta.select();let ok=false;try{ok=document.execCommand('copy')}catch(_){}ta.remove();toast(ok?'복사됐어요!':'복사가 막혀 있어요. 결과 화면을 캡처해 주세요')}
+});
+
+/* ---------- 회원 확인 화면 ---------- */
+function gSay(msg,lvl){ const m=$('gMsg'); m.textContent=msg; m.style.color=lvl==='err'?'var(--red)':lvl==='ok'?'var(--gold)':'var(--mute)'; }
+function gRead(){ const name=$('gName').value.trim(), id=digits($('gId').value); if(!name){gSay('성명을 넣어 주세요','err');$('gName').focus();return null;} if(id.length<4){gSay('회원번호를 숫자로 넣어 주세요','err');$('gId').focus();return null;} return{name,id}; }
+function acceptRc(name,id,code){ RC={name:name.replace(/\s/g,''),id:digits(id),code}; const ok=saveRc(RC); showApp(); toast(ok?`${RC.name} 님으로 확인됐어요`:'확인됐지만 이 브라우저에 저장하지 못했어요'); }
+function showGate(){ $('appBody').hidden=true;$('gate').hidden=false; $('gName').value=RC.name||'';$('gId').value=RC.id||''; gSay(''); $('gCode').value=''; }
+function showApp(){ $('gate').hidden=true;$('appBody').hidden=false; $('whoAmI').textContent=`${RC.name}(${RC.id}) 님으로 확인됨 · `; $('whoAmI').append(Object.assign(document.createElement('button'),{className:'x',style:'font-size:13px;min-width:auto;min-height:auto;text-decoration:underline;color:var(--mute)',textContent:'다른 회원으로',onclick:()=>{RC={};saveRc(RC);showGate();}})); full(); }
+$('gAsk').addEventListener('click',async()=>{
+  const v=gRead(); if(!v)return;
+  const b=$('gAsk'); b.disabled=true; gSay('명단에서 확인하고 있어요… (최대 20초)');
+  try{
+    const r=await askServer({action:'rankcalc',memberNo:v.id,name:v.name});
+    if(r&&r.ok&&r.code===rankcalcCode(v.id)) acceptRc(v.name,v.id,r.code);
+    else if(r&&r.reason==='pending'){ gSay('승인 요청을 올렸어요. 이름·번호가 맞는지 확인해 주시고, 승인되면 다시 [확인 요청]을 눌러 주세요.','err'); $('gCodeBox').open=true; }
+    else gSay('확인하지 못했어요 ('+((r&&r.reason)||'응답 오류')+'). 잠시 후 다시 해 주세요.','err');
+  }catch(e){ gSay('연결이 안 돼요. 인터넷을 확인하고 다시 눌러 주세요. 승인 코드를 받았다면 아래에 넣어 주세요.','err'); $('gCodeBox').open=true; }
+  finally{ b.disabled=false; }
+});
+$('gCodeOk').addEventListener('click',()=>{
+  const v=gRead(); if(!v)return;
+  const c=digits($('gCode').value);
+  if(c.length===6&&c===rankcalcCode(v.id)) acceptRc(v.name,v.id,c);
+  else gSay('코드가 이 회원번호와 맞지 않아요','err');
+});
+if(rcApproved())showApp();else showGate();
+}
+</script>
+</body>
+</html>
