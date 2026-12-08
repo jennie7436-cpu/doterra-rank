@@ -62,6 +62,9 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 .f input,.f select{width:100%;font:16px "Noto Sans KR",sans-serif;padding:10px 12px;min-height:46px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink)}
 .f input.num{text-align:right;font-variant-numeric:tabular-nums}
 .sub{margin-top:10px;padding:10px 12px;border-radius:12px;background:var(--bg);border:1px dashed var(--line)}
+.sub.ok{background:var(--goldbg);border-color:var(--gold)}
+.sub.sub2{background:var(--card);border-style:solid}
+.sub.sub2.ok{background:var(--goldbg);border-color:var(--gold)}
 .sub .hint{display:flex;justify-content:space-between;font-size:13px;margin-top:5px;color:var(--mute)}
 .sub .hint b{color:var(--red);white-space:nowrap}.sub .hint b.z{color:var(--gold)}
 .x{border:0;background:none;color:var(--mute);font-size:22px;line-height:1;cursor:pointer;min-width:36px;min-height:36px;border-radius:8px}
@@ -153,11 +156,10 @@ const RANKS={
   gold:{label:'골드',type:'nested',need:3,legName:'프리미어',subs:2,subName:'이그제큐티브',subTarget:2000,legGroup:5000},
   platinum:{label:'플래티넘',type:'nested',need:3,legName:'실버',subs:3,subName:'엘리트',subTarget:3000},
   diamond:{label:'다이아몬드',type:'nested',need:4,legName:'실버',subs:3,subName:'엘리트',subTarget:3000},
-  blue:{label:'블루 다이아',type:'check',need:5,legName:'골드',min:8},
-  pres:{label:'프레지덴셜',type:'check',need:6,legName:'플래티넘',min:9}
+  blue:{label:'블루 다이아',type:'nested2',need:5,legName:'골드',subs:3,subName:'프리미어',subGroup:5000,subsubs:2,subsubName:'이그제큐티브',subsubTarget:2000},
+  pres:{label:'프레지덴셜',type:'nested2',need:6,legName:'플래티넘',subs:3,subName:'실버',subsubs:3,subsubName:'엘리트',subsubTarget:3000}
 };
 const ORDER=['personal','premier','silver','gold','platinum','diamond','blue','pres'];
-const LADDER=['없음','컨설턴트','매니저','디렉터','이그제큐티브','엘리트','프리미어','실버','골드','플래티넘','다이아몬드','블루 다이아몬드','프레지덴셜'];
 const PERSONAL=[{n:'컨설턴트',pv:50,ov:0},{n:'매니저',pv:100,ov:500},{n:'디렉터',pv:100,ov:1000},{n:'이그제큐티브',pv:100,ov:2000},{n:'엘리트',pv:100,ov:3000}];
 const KEY='doterra-rank-calc-v1';
 const $=id=>document.getElementById(id);
@@ -194,14 +196,23 @@ function blank(k){
   for(let i=0;i<r.need;i++){
     if(r.type==='flat')s.legs.push({name:'',vol:'',lrp:false});
     else if(r.type==='nested')s.legs.push({name:'',total:'',lrp:false,subs:Array.from({length:r.subs},()=>({name:'',vol:'',lrp:false}))});
-    else s.legs.push({name:'',rank:0,lrp:false});
+    else s.legs.push({name:'',lrp:false,subs:Array.from({length:r.subs},()=>({name:'',total:'',lrp:false,subsubs:Array.from({length:r.subsubs},()=>({name:'',vol:'',lrp:false}))}))});
   }
   return s;
+}
+function shapeOk(k){
+  const r=RANKS[k],d=st.data[k];
+  if(!d)return false;
+  if(r.type==='personal')return 'pv' in d;
+  if(!Array.isArray(d.legs)||!d.legs.length)return false;
+  if(r.type==='nested2')return d.legs.every(l=>Array.isArray(l.subs)&&l.subs.every(m=>Array.isArray(m.subsubs)));
+  if(r.type==='nested')return d.legs.every(l=>Array.isArray(l.subs));
+  return d.legs.every(l=>!Array.isArray(l.subs));
 }
 let st;
 try{st=JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){st=null}
 if(!st||!st.data){st={cur:'silver',data:{}}}
-ORDER.forEach(k=>{if(!st.data[k])st.data[k]=blank(k)});
+ORDER.forEach(k=>{if(!shapeOk(k))st.data[k]=blank(k)});
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}};
 
 /* ---------- 계산 ---------- */
@@ -213,10 +224,27 @@ function calc(k){
     const next=PERSONAL[cur+1];
     return{type:'personal',pv,ov,cur,next,needPv:next?Math.max(0,next.pv-pv):0,needOv:next?Math.max(0,next.ov-ov):0};
   }
-  if(r.type==='check'){
-    const legs=s.legs.map(l=>({name:l.name,rank:+l.rank,lrp:!!l.lrp,rankOk:+l.rank>=r.min,ok:+l.rank>=r.min&&!!l.lrp}));
-    const okc=legs.filter(l=>l.ok).length;
-    return{type:'check',legs,okc,left:Math.max(0,r.need-okc),done:okc>=r.need&&s.pv100};
+  if(r.type==='nested2'){
+    const legs=s.legs.map(l=>{
+      const subs=l.subs.map(m=>{
+        const subsubs=m.subsubs.map(x=>{const v=num(x.vol);const rem=Math.max(0,r.subsubTarget-v);return{name:x.name,v,rem,lrp:!!x.lrp,full:rem===0&&!!x.lrp}});
+        const subsubRem=subsubs.reduce((a,b)=>a+b.rem,0);
+        const grpRem=r.subGroup?Math.max(0,r.subGroup-num(m.total)):0;
+        const rem=Math.max(subsubRem,grpRem);
+        const goal=r.subsubTarget*r.subsubs;
+        const full=rem===0&&!!m.lrp&&subsubs.every(x=>x.full);
+        return{name:m.name,subsubs,subsubRem,grpRem,rem,goal,have:goal-subsubRem,lrp:!!m.lrp,full};
+      });
+      const subRem=subs.reduce((a,b)=>a+b.rem,0);
+      const goal=subs.reduce((a,b)=>a+b.goal,0);
+      const full=subRem===0&&!!l.lrp&&subs.every(m=>m.full);
+      return{name:l.name,subs,rem:subRem,goal,have:goal-subRem,lrp:!!l.lrp,full};
+    });
+    const pick=legs.map((l,i)=>({...l,i})).sort((a,b)=>a.rem-b.rem).slice(0,r.need);
+    const used=new Set(pick.map(p=>p.i));
+    const total=pick.reduce((a,b)=>a+b.rem,0);
+    const okc=legs.filter(l=>l.full).length;
+    return{type:'nested2',legs,used,total,okc,done:total===0&&okc>=r.need&&s.pv100};
   }
   const legs=s.legs.map(l=>{
     if(r.type==='flat'){const v=num(l.vol);const rem=Math.max(0,r.target-v);return{name:l.name,have:Math.min(v,r.target),goal:r.target,rem,lrp:!!l.lrp,full:rem===0&&!!l.lrp}}
@@ -277,10 +305,22 @@ function form(){
         <div class="hint"><span>채울 볼륨</span><b id="sr${i}_${j}"></b></div>
         <label class="pv sm"><input type="checkbox" data-i="${i}" data-j="${j}" data-f="lrp" ${x.lrp?'checked':''}> ${x.name?esc(x.name):r.subName+' '+(j+1)} 100PV LRP 완료</label></div>`;
       });
-    }else{
-      h+=`<div class="row"><div class="f"><label for="n${i}">라인 회원 이름</label><input id="n${i}" data-i="${i}" data-f="name" value="${esc(l.name)}" placeholder="이름"></div>
-      <div class="f"><label for="rk${i}">현재 직급</label><select id="rk${i}" data-i="${i}" data-f="rank">${LADDER.map((n,v)=>`<option value="${v}"${+l.rank===v?' selected':''}>${n}</option>`).join('')}</select></div></div>
-      <label class="pv sm"><input type="checkbox" data-i="${i}" data-f="lrp" ${l.lrp?'checked':''}> ${legLabel(r,i,l)} 100PV LRP 완료</label>`;
+    }else if(r.type==='nested2'){
+      h+=`<div class="row" style="grid-template-columns:1fr"><div class="f"><label for="n${i}">${r.legName} 이름</label><input id="n${i}" data-i="${i}" data-f="name" value="${esc(l.name)}" placeholder="이름"></div></div>
+      <label class="pv sm"><input type="checkbox" data-i="${i}" data-f="lrp" ${l.lrp?'checked':''}> 이 라인(${legLabel(r,i,l)}) 본인 100PV LRP 완료</label>`;
+      l.subs.forEach((m,j)=>{
+        h+=`<div class="sub" id="subbox${i}_${j}"><div class="bh" style="margin-bottom:6px"><span class="tag">${r.subName} ${j+1}</span><span class="st" id="sst${i}_${j}"></span></div>
+        <div class="row"><div class="f"><label for="n${i}_${j}">${r.subName} 이름</label><input id="n${i}_${j}" data-i="${i}" data-j="${j}" data-f="name" value="${esc(m.name)}" placeholder="이름"></div>
+        ${r.subGroup?`<div class="f"><label for="t${i}_${j}">전체 볼륨 · 목표 ${fmt(r.subGroup)}</label><input id="t${i}_${j}" class="num" inputmode="numeric" data-i="${i}" data-j="${j}" data-f="total" value="${fmtV(m.total)}" placeholder="0"></div>`:''}</div>
+        <label class="pv sm"><input type="checkbox" data-i="${i}" data-j="${j}" data-f="lrp" ${m.lrp?'checked':''}> ${m.name?esc(m.name):r.subName+' '+(j+1)} 본인 100PV LRP 완료</label>`;
+        m.subsubs.forEach((x,kk)=>{
+          h+=`<div class="sub sub2"><div class="row" style="margin-top:0"><div class="f"><label for="sn${i}_${j}_${kk}">${r.subsubName} ${kk+1} 이름</label><input id="sn${i}_${j}_${kk}" data-i="${i}" data-j="${j}" data-k="${kk}" data-f="name" value="${esc(x.name)}" placeholder="이름"></div>
+          <div class="f"><label for="sv${i}_${j}_${kk}">현재 볼륨 · 목표 ${fmt(r.subsubTarget)}</label><input id="sv${i}_${j}_${kk}" class="num" inputmode="numeric" data-i="${i}" data-j="${j}" data-k="${kk}" data-f="vol" value="${fmtV(x.vol)}" placeholder="0"></div></div>
+          <div class="hint"><span>채울 볼륨</span><b id="sr${i}_${j}_${kk}"></b></div>
+          <label class="pv sm"><input type="checkbox" data-i="${i}" data-j="${j}" data-k="${kk}" data-f="lrp" ${x.lrp?'checked':''}> ${x.name?esc(x.name):r.subsubName+' '+(kk+1)} 100PV LRP 완료</label></div>`;
+        });
+        h+='</div>';
+      });
     }
     h+='</div>';
   });
@@ -303,18 +343,28 @@ function update(){
     res.innerHTML=h;return c;
   }
   res.classList.toggle('done',c.done);
-  if(c.type==='check'){
-    h=`<div class="lab">${r.label} 목표 · ${r.legName} ${r.need}라인</div>
-      <div class="big">${c.left?c.left+'<small>라인 남음</small>':'조건 충족!'}</div>
-      <div class="req">${r.legName} 이상 라인 ${c.okc} / ${r.need}${s.pv100?'':' · 내 PV 100 확인 필요'}</div>
-      <div class="bars">${c.legs.map((l,i)=>`<div class="br"><span class="n">${legLabel(r,i,l)}</span><div class="trk"><div class="fil${l.ok?' ok':''}" style="width:${Math.min(100,l.rank/r.min*100)}%"></div></div><span class="r">${l.ok?'달성':LADDER[l.rank]}</span></div>`).join('')}</div>`;
+  if(c.type==='nested2'){
+    h=`<div class="lab">${r.label}까지 최소로 더 채울 볼륨</div>
+      <div class="big">${c.done?'달성!':fmt(c.total)+'<small>볼륨</small>'}</div>
+      <div class="req">완성된 라인 ${Math.min(c.okc,r.need)} / ${r.need}${s.pv100?'':' · 내 100PV LRP 확인 필요'}</div>
+      <div class="bars">${c.legs.map((l,i)=>`<div class="br" style="${c.used.has(i)?'':'opacity:.5'}"><span class="n">${legLabel(r,i,l)}</span><div class="trk"><div class="fil${l.full?' ok':''}" style="width:${l.goal?l.have/l.goal*100:0}%"></div></div><span class="r">${l.rem?fmt(l.rem):(l.lrp?'완성':'LRP 필요')}</span></div>`).join('')}</div>`;
     res.innerHTML=h;
-    c.legs.forEach((l,i)=>{const e=$('st'+i);e.className='st '+(l.ok?'fin':'left');e.textContent=l.ok?'유효 라인 ✓':(l.rankOk?'100PV LRP 확인 필요':`${r.legName}까지 필요`);$('box'+i).classList.toggle('ok',l.ok)});
+    c.legs.forEach((l,i)=>{
+      const e=$('st'+i);e.className='st '+(l.full?'fin':'left');
+      e.textContent=l.rem?`${fmt(l.rem)} 채우기`:(l.lrp?'완성 ✓':'100PV LRP 확인 필요');
+      $('box'+i).classList.toggle('ok',l.full);
+      l.subs.forEach((m,j)=>{
+        const se=$(`sst${i}_${j}`);
+        if(se){se.className='st '+(m.full?'fin':'left');se.textContent=m.rem?`${fmt(m.rem)} 채우기`:(m.lrp?'완성 ✓':'100PV LRP 확인 필요')}
+        $(`subbox${i}_${j}`).classList.toggle('ok',m.full);
+        m.subsubs.forEach((x,kk)=>{const b=$(`sr${i}_${j}_${kk}`);b.className=x.full?'z':'';b.textContent=x.rem?fmt(x.rem):(x.lrp?'완료 ✓':'100PV LRP 확인 필요')});
+      });
+    });
     return c;
   }
   h=`<div class="lab">${r.label}까지 최소로 더 채울 볼륨</div>
     <div class="big">${c.done?'달성!':fmt(c.total)+'<small>볼륨</small>'}</div>
-    <div class="req">완성된 라인 ${Math.min(c.okc,r.need)} / ${r.need}${r.group?` · 그룹 OV ${c.groupRem?fmt(c.groupRem)+' 부족':'충족 ✓'}`:''}${s.pv100?'':' · 내 PV 100 확인 필요'}</div>
+    <div class="req">완성된 라인 ${Math.min(c.okc,r.need)} / ${r.need}${r.group?` · 그룹 OV ${c.groupRem?fmt(c.groupRem)+' 부족':'충족 ✓'}`:''}${s.pv100?'':' · 내 100PV LRP 확인 필요'}</div>
     <div class="bars">${c.legs.map((l,i)=>`<div class="br" style="${c.used.has(i)?'':'opacity:.5'}"><span class="n">${legLabel(r,i,l)}</span><div class="trk"><div class="fil${l.full?' ok':''}" style="width:${l.goal?l.have/l.goal*100:0}%"></div></div><span class="r">${l.rem?fmt(l.rem):(l.lrp?'완성':'LRP 필요')}</span></div>`).join('')}</div>`;
   res.innerHTML=h;
   if(r.group){const e=$('grpSt');e.className='st '+(c.groupRem?'left':'fin');e.textContent=c.groupRem?`${fmt(c.groupRem)} 남음`:'충족 ✓'}
@@ -338,9 +388,16 @@ function summary(){
     if(c.next)L.push(`다음 ${c.next.n}까지: OV ${fmt(c.needOv)}${c.needPv?`, PV ${fmt(c.needPv)}`:''}`);
     return L.join('\n');
   }
-  if(c.type==='check'){
-    c.legs.forEach((l,i)=>L.push(`• ${l.name||r.legName+' '+(i+1)}: ${LADDER[l.rank]}${l.ok?' ✅':(l.rankOk?' (100PV LRP 확인 필요)':'')}`));
-    L.push(c.left?`➡ ${r.legName} 라인 ${c.left}개 더 필요`:'🎉 라인 조건 충족');
+  if(c.type==='nested2'){
+    c.legs.forEach((l,i)=>{
+      L.push(`• ${l.name||r.legName+' '+(i+1)}: ${l.rem?fmt(l.rem)+' 채우기':(l.lrp?'완성 ✅':'100PV LRP 확인 필요')}`);
+      l.subs.forEach((m,j)=>{
+        L.push(`   - ${m.name||r.subName+' '+(j+1)}: ${m.rem?fmt(m.rem)+' 채우기':(m.lrp?'완료':'100PV LRP 확인 필요')}`);
+        m.subsubs.forEach((x,kk)=>L.push(`      · ${x.name||r.subsubName+' '+(kk+1)}: ${fmt(x.v)} → ${x.rem?fmt(x.rem)+' 채우기':(x.lrp?'완료':'100PV LRP 확인 필요')}`));
+      });
+    });
+    L.push(c.done?'🎉 '+r.label+' 달성!':`➡ 최소 ${fmt(c.total)} 더 채우면 ${r.label}`);
+    if(!s.pv100)L.push('※ 내 100PV LRP 확인 필요');
     return L.join('\n');
   }
   if(r.group)L.push(`그룹 OV ${fmt(num(s.group))} / ${fmt(r.group)} ${c.groupRem?`(${fmt(c.groupRem)} 부족)`:'✅'}`);
@@ -349,7 +406,7 @@ function summary(){
     if(l.subs)l.subs.forEach((x,j)=>L.push(`   - ${s.legs[i].subs[j].name||r.subName+' '+(j+1)}: ${fmt(x.v)} → ${x.rem?fmt(x.rem)+' 채우기':(x.lrp?'완료':'100PV LRP 확인 필요')}`));
   });
   L.push(c.done?'🎉 '+r.label+' 달성!':`➡ 최소 ${fmt(c.total)} 더 채우면 ${r.label}`);
-  if(!s.pv100)L.push('※ 내 PV 100 확인 필요');
+  if(!s.pv100)L.push('※ 내 100PV LRP 확인 필요');
   return L.join('\n');
 }
 function toast(t){const e=$('toast');e.textContent=t;e.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('show'),1800)}
@@ -370,12 +427,14 @@ $('form').addEventListener('input',e=>{
   else if(t.id==='pv100'){s.pv100=t.checked}
   else if(t.dataset.i!=null){
     const l=s.legs[+t.dataset.i];
+    const m=t.dataset.j!=null?l.subs[+t.dataset.j]:null;
+    const x=(m&&t.dataset.k!=null)?m.subsubs[+t.dataset.k]:null;
     if(t.dataset.f==='lrp'){
-      if(t.dataset.j!=null)l.subs[+t.dataset.j].lrp=t.checked;
-      else l.lrp=t.checked;
+      if(x)x.lrp=t.checked; else if(m)m.lrp=t.checked; else l.lrp=t.checked;
     }
-    else if(t.dataset.j!=null)l.subs[+t.dataset.j][t.dataset.f]=v;
-    else l[t.dataset.f]=t.dataset.f==='rank'?+t.value:v;
+    else if(x)x[t.dataset.f]=v;
+    else if(m)m[t.dataset.f]=v;
+    else l[t.dataset.f]=v;
   }
   save();update();
 });
@@ -383,7 +442,9 @@ $('form').addEventListener('change',e=>{if(e.target.id==='pv100'){st.data[st.cur
 $('form').addEventListener('click',e=>{const d=e.target.closest('[data-del]');if(!d)return;st.data[st.cur].legs.splice(+d.dataset.del,1);save();form();update()});
 $('add').addEventListener('click',()=>{
   const r=RANKS[st.cur],s=st.data[st.cur];
-  s.legs.push(r.type==='flat'?{name:'',vol:'',lrp:false}:r.type==='nested'?{name:'',total:'',lrp:false,subs:Array.from({length:r.subs},()=>({name:'',vol:'',lrp:false}))}:{name:'',rank:0,lrp:false});
+  s.legs.push(r.type==='flat'?{name:'',vol:'',lrp:false}
+    :r.type==='nested'?{name:'',total:'',lrp:false,subs:Array.from({length:r.subs},()=>({name:'',vol:'',lrp:false}))}
+    :{name:'',lrp:false,subs:Array.from({length:r.subs},()=>({name:'',total:'',lrp:false,subsubs:Array.from({length:r.subsubs},()=>({name:'',vol:'',lrp:false}))}))});
   save();form();update();toast('라인을 추가했어요');
 });
 let resetArm=false;
